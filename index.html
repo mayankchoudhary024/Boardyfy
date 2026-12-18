@@ -17,6 +17,12 @@
 @media(max-width:700px){.app{padding:calc(16px + env(safe-area-inset-top)) 15px 105px}.header{margin-bottom:24px}.brand img{width:42px;height:42px;border-radius:13px}.dashboard,.subjects,.stats-grid{grid-template-columns:1fr}.hero{min-height:240px}.progress-card{gap:12px}.progress-number{font-size:37px}.heading{align-items:start}.heading .btn{font-size:13px;padding:9px 11px}.quote-card{gap:12px}.examrow{gap:8px}.examrow .datebox{width:42px}.examrow .name{font-size:clamp(12px,3.7vw,15px)}.examrow .muted{font-size:11px}.exam-controls{gap:5px}.exam-controls .daytag{font-size:11px;padding:5px 7px}.manage-exam .row-actions .small{font-size:11px;padding:6px 7px;min-height:36px;white-space:nowrap}.unit{padding:12px 2px}.card{padding:16px}.examrow{padding:12px}.nav{padding-inline:7px}}
 @media(max-width:340px){.goal{font-size:10px}.examrow .datebox{width:36px}.examrow{gap:6px;padding:10px}.examrow .name{font-size:12px}.exam-controls .daytag{font-size:10px;padding:5px 6px}.manage-exam .row-actions{gap:3px}.manage-exam .row-actions .small{font-size:10px;padding:6px 5px}.timer{gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#editForm,.formgroup,.field{min-width:0;max-width:100%}
+#examDate{display:block;box-sizing:border-box;width:100%;min-inline-size:0;max-inline-size:100%;-webkit-appearance:none;appearance:none;height:50px}
+#examDate::-webkit-date-and-time-value{text-align:left;margin:0}
+.picks:not([hidden]){display:flex;gap:7px;flex-wrap:wrap;max-height:90px;overflow-y:auto;margin-top:10px;padding:2px}
+.picks button{border-radius:20px;overflow-wrap:anywhere;max-width:100%;color:var(--accent);font-size:13px}
+.examrow .name{white-space:normal;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -81,13 +87,46 @@ $("subjectStats").innerHTML=data.subjects.map(s=>{const n=s.chapters.filter(c=>c
 function go(page){if(!$(page)?.classList.contains("page"))return;document.querySelectorAll(".page").forEach(el=>el.classList.toggle("active",el.id===page));document.querySelectorAll(".nav button").forEach(el=>{const active=el.dataset.page===page;el.classList.toggle("active",active);if(active)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});window.scrollTo(0,0);}
 let editing=null;
 function openEditor(type,id,chapterId){const s=subject(id),exam=data.exams.find(e=>e.id===id),chapter=s?.chapters.find(c=>c.id===chapterId);editing={type,id,chapterId};$("formError").textContent="";const textField=(label,name,value,placeholder)=>`<div class="formgroup"><label class="caption" for="${name}">${label}</label><input class="field" id="${name}" name="${name}" maxlength="100" required value="${esc(value||"")}" placeholder="${placeholder}"></div>`;
-if(type==="exam"){if(!data.subjects.length){go("planner");toast("Add a subject before creating an exam.");return;}$("editorTitle").textContent=exam?"Edit exam":"Add exam";$("editorFields").innerHTML=`<div class="formgroup"><label class="caption" for="examSubject">Subject</label><select class="field" name="examSubject" id="examSubject" required>${data.subjects.map(s=>`<option value="${esc(s.id)}" ${s.id===exam?.subjectId?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div><div class="formgroup"><label class="caption" for="examDate">Exam date</label><input class="field" type="date" name="examDate" id="examDate" required value="${esc(exam?.date||"")}" min="2020-01-01" max="2100-12-31"></div>`;}
+if(type==="exam"){
+ $("editorTitle").textContent=exam?"Edit exam":"Add exam";
+ const options=[...new Set([...data.subjects.map(s=>s.name),"Physics","Chemistry","Mathematics","Biology","Computer Science","History","Political Science","Geography","Accounts","Economics","Business Studies","English"])];
+ $("editorFields").innerHTML=`
+ <div class="formgroup">
+ <label class="caption" for="examSubject">Subject name</label>
+ <input class="field" type="text" inputmode="text" autocomplete="off" autocapitalize="words" id="examSubject" name="examSubject" required maxlength="100" placeholder="Type any subject name" value="${exam?esc(examName(exam)):""}">
+ <div class="picks" aria-label="Subject suggestions" role="group"></div>
+ <div class="notice" id="subjectHint"></div></div>
+ <div class="formgroup"><label class="caption" for="examDate">Exam date</label><input class="field" type="date" name="examDate" id="examDate" required value="${esc(exam?.date||"")}" min="2020-01-01" max="2100-12-31"></div>`;
+ const field=$("examSubject"), picks=$("editorFields").querySelector(".picks");
+ function suggest(){
+  const q=field.value.trim().toLowerCase(),match=data.subjects.find(s=>s.name.toLowerCase()===q);
+  $("subjectHint").textContent=!q||!match?"New subjects are added to your planner when you save.":exam?"To rename a subject everywhere, use Planner → Edit.":"Already in your planner.";
+  picks.replaceChildren();
+  for(const name of options){
+   if(!match&&!name.toLowerCase().includes(q))continue;
+   const b=document.createElement("button");
+   b.type="button"; b.className="ghost small"; b.textContent=name;
+   b.onclick=()=>{field.value=name;suggest();$("examDate").focus();};
+   picks.append(b);
+  }
+  picks.hidden=!picks.childElementCount;
+ }
+ field.oninput=suggest;suggest();
+}
 if(type==="subject"){$("editorTitle").textContent=s?"Edit subject":"Add subject";$("editorFields").innerHTML=textField("Subject name","subjectName",s?.name,"e.g. Mathematics")+(s?`<button type="button" class="danger small" data-action="delete-subject" data-id="${esc(s.id)}">Delete subject</button><p class="notice">Renaming keeps all existing chapter progress and linked exams.</p>`:"");}
 if(type==="chapter"){$("editorTitle").textContent=chapter?"Edit chapter":"Add chapter";$("editorFields").innerHTML=textField("Chapter name","chapterName",chapter?.name,"e.g. Matrices")+(chapter?`<button type="button" class="danger small" data-action="delete-chapter" data-id="${esc(s.id)}" data-chapter="${esc(chapter.id)}">Delete chapter</button>`:"");}
-$("saveEditor").textContent=(exam&&type==="exam"||s&&type==="subject"||chapter)?"Save changes":"Add";$("editor").showModal();}
+$("saveEditor").textContent=(exam&&type==="exam"||s&&type==="subject"||chapter)?"Save changes":"Add";$("editor").showModal();if(type==="exam"){$("examSubject").focus();$("examSubject").select();}}
 $("closeDialog").onclick=$("cancelDialog").onclick=()=>$("editor").close();
 $("editForm").addEventListener("submit",e=>{e.preventDefault();if(!editing)return;const {type,id,chapterId}=editing,f=new FormData(e.target);let message="Changes saved.";
-if(type==="exam"){const subjectId=f.get("examSubject"),date=f.get("examDate");if(!subject(subjectId)||!validDate(date)){$("formError").textContent="Choose a valid subject and date.";return;}const old=data.exams.find(x=>x.id===id);if(old)Object.assign(old,{subjectId,date});else{data.exams.push({id:uid(),subjectId,date});message="Exam added.";}}
+if(type==="exam"){
+ const name=f.get("examSubject").trim(),date=f.get("examDate");
+ if(!name||!validDate(date)){$("formError").textContent="Enter a subject name and a valid date.";return;}
+ let selected=data.subjects.find(s=>s.name.toLowerCase()===name.toLowerCase());
+ if(!selected){selected={id:uid(),name,chapters:[]};data.subjects.push(selected);}
+ const subjectId=selected.id,old=data.exams.find(x=>x.id===id);
+ if(old)Object.assign(old,{subjectId,date});
+ else{data.exams.push({id:uid(),subjectId,date});message="Exam added.";}
+}
 if(type==="subject"){const name=String(f.get("subjectName")||"").trim();if(!name||data.subjects.some(s=>s.id!==id&&s.name.toLowerCase()===name.toLowerCase())){$("formError").textContent="Enter a unique subject name.";return;}const old=subject(id);if(old)old.name=name;else{data.subjects.push({id:uid(),name,chapters:[]});message="Subject added.";}}
 if(type==="chapter"){const name=String(f.get("chapterName")||"").trim(),s=subject(id);if(!name||!s){$("formError").textContent="Enter a chapter name.";return;}const c=s.chapters.find(c=>c.id===chapterId);if(c)c.name=name;else{s.chapters.push({id:uid(),name,done:false});message="Chapter added.";}}
 $("editor").close();save(message);});
