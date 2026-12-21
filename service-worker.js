@@ -1,4 +1,4 @@
-const CACHE = "boardify-v4-pyq-2022-2026-r1";
+const CACHE = "boardify-v4-1-stream-motivation-20261221";
 const FILES = ["./", "./index.html", "./catalog.js", "./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
